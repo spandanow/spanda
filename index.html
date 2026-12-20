@@ -456,7 +456,7 @@ details summary::before{content:"▸ "}details[open] summary::before{content:"�
 </div>
 
 <style>
-#pool{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);background:#121317;border-left:1px solid var(--line2);z-index:30;display:flex;flex-direction:column;transform:translateX(102%);transition:transform .2s;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#pool{position:fixed;top:var(--hh,0px);right:0;bottom:0;width:min(380px,92vw);background:#121317;border-left:1px solid var(--line2);z-index:30;display:flex;flex-direction:column;transform:translateX(102%);transition:transform .2s;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 #pool.show{transform:none}
 #pnSug button{height:auto;min-height:40px;padding:8px 12px;text-align:left;border-radius:18px}
 #pnSug button.on{background:#e8e4dc;color:#111;border-color:#e8e4dc}
@@ -3147,15 +3147,17 @@ async function boot(){
   window.addEventListener('error',e=>showErr(String(e.message||'unknown')));window.addEventListener('unhandledrejection',e=>showErr(String((e.reason&&e.reason.message)||e.reason||'rejected')))}
 buildLanes();renderToggles();updUndo();LIVE.init();JAM.wire();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}
-const BUILD=41;
+const BUILD=42;
 const inViewer=()=>{try{return location.protocol!=='https:'&&location.protocol!=='http:'||/claude|anthropic|usercontent/i.test(location.hostname)}catch(e){return true}};
 async function checkUpdate(){try{if(location.protocol!=='https:'||inViewer())return;const r=await fetch('version.json?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
   if(j&&j.build>BUILD){let b=$('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.innerHTML='<span>New version ready</span><button id="updGo">Reload</button>';b.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;background:#e8e4dc;color:#111;border-radius:12px;padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.5)';document.body.appendChild(b);
     $('updGo').onclick=async()=>{try{const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)));const rg=await navigator.serviceWorker.getRegistrations();await Promise.all(rg.map(x=>x.unregister()))}catch(e){}location.reload()}}}}catch(e){}}
+function setHH(){try{const h=document.querySelector('header');if(h)document.documentElement.style.setProperty('--hh',Math.ceil(h.getBoundingClientRect().bottom)+'px')}catch(e){}}
+window.addEventListener('resize',setHH);window.addEventListener('orientationchange',setHH);setTimeout(setHH,300);setInterval(setHH,2000);
 function applyTheme(){document.documentElement.classList.toggle('light',UI.theme==='light')}
 applyTheme();
 $('themeSel').onchange=e=>{UI.theme=e.target.value;saveUI();applyTheme()};
-$('start').addEventListener('click',()=>{$('start').remove();boot();toast('Spanda Live · build 41',2600)},{once:true});
+$('start').addEventListener('click',()=>{$('start').remove();boot();toast('Spanda Live · build 42',2600)},{once:true});
 window.__poolImport=poolImport;window.__wav24=wav24;window.__poolLoad=poolLoad;window.__poolAdd=poolAddBuffer;window.__poolBlob=poolBlob;window.__openProject=openProject;window.__ftl={startVoice,dynAt,pitchRegion,renderPadFinal,stageQ,LIVE,E,CAL,UI,drawLanes,renderHeaders,makeSpread,makeMS,spreadGain,poolNormImport,dupLoop,PADEd,bakePad,padGraph,CHOP,PADS,POOL,V,PSC,BAKE,BUF,JAM,TDB,stretchJob,setStretch,applyStretch,renderClipAudio,loopFileNames,saveLoops,loopsToPool,zeroX,zeroTrim,randomNames,askProjectName,saveProject,lockGridToSong,detectTempo,offerTempo,makeZip,readZip,poolBackup,poolImport,swingBeats,applyDelay,DL_TIMES,HQ,getHQ,renderTracks,wav24,makeMS,msGains,cropClip,freeMemory,projectBlob,openProject,songAt,poolAddBuffer,POOL,lanes,S,E,V,UI,BUF,get ctx(){return ctx},addBuffer,play,stop,importFiles,doExport,cutClip,commit,undo,renderAll,fitView,get state(){return S},clipLen,setBpm,resync};
 }
 </script>
