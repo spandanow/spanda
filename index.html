@@ -849,6 +849,7 @@ function makeMS(ac){const sp=ac.createChannelSplitter(2),mg=ac.createChannelMerg
   inp.connect(sp);sp.connect(a,0);sp.connect(b,1);sp.connect(c,0);sp.connect(d,1);a.connect(mid);b.connect(mid);c.connect(side);d.connect(side);
   mid.connect(mg,0,0);mid.connect(mg,0,1);side.connect(mg,0,0);side.connect(neg);neg.connect(mg,0,1);
   return {input:inp,output:mg,mid:mid.gain,side:side.gain}}
+function stereoOn(t){if(!t||t.pOff)return false;const c=t._cur||t.fx,sp=t._sp!=null?t._sp:(t.fx.sp||0);return Math.abs((c.p==null?.5:c.p)-.5)>.02||Math.abs((c.w==null?.5:c.w)-.5)>.02||sp>.02}
 function msGains(w){const b=clamp((w==null?.5:w)*2-1,-1,1);return {m:b>0?1-b:1,s:b<0?1+b:1}}
 function setSession(){try{if(navigator.audioSession)navigator.audioSession.type=UI.mix?'ambient':'playback'}catch(e){}}
 function mvGain(){const v=UI.mvol==null?.8:UI.mvol;return v<=.001?0:Math.pow(v/.8,2)}
@@ -935,7 +936,7 @@ const DYK=[['da','Atk',0],['dv','Vel',1],['ds','Start',0],['de','End',1],['dp','
 const LFO_RATES=[16,8,4,2,1,.5,.25,.125],LFO_SHAPES=['sine','tri','square','ramp','random'],LFO_SHN={sine:'Sine',tri:'Triangle',square:'Square',ramp:'Ramp',random:'Random'};
 function lfoRateLabel(r){return r>=8?(r/4)+' bars':r===4?'1 bar':r===2?'1/2 bar':r===1?'1 beat':r===.5?'1/2 beat':r===.25?'1/4 beat':'1/8 beat'}
 function ensureDyn(t){if(!t.dyn)t.dyn=Object.assign({},DYD);if(!t.lfo)t.lfo={on:false,tg:'dv',sh:'sine',rate:4,depth:.5,ph:0};for(const q of DYK)if(!t.motion[q[0]])t.motion[q[0]]=[];return t}
-function dynActive(t){return !!(t&&t.dyn&&(DYK.some(q=>Math.abs((t.dyn[q[0]]==null?q[2]:t.dyn[q[0]])-q[2])>.001||(t.motion[q[0]]&&t.motion[q[0]].length))||(t.lfo&&t.lfo.on)))}
+function dynActive(t){return !!(t&&!t.dynOff&&t.dyn&&(DYK.some(q=>Math.abs((t.dyn[q[0]]==null?q[2]:t.dyn[q[0]])-q[2])>.001||(t.motion[q[0]]&&t.motion[q[0]].length))||(t.lfo&&t.lfo.on)))}
 function lfoWave(l,p){const x=p/l.rate+(l.ph||0),f=x-Math.floor(x);switch(l.sh){case 'tri':return 1-4*Math.abs(f-.5);case 'square':return f<.5?1:-1;case 'ramp':return 2*f-1;case 'random':{const n=Math.floor(x),h=Math.sin(n*127.1+311.7)*43758.5453;return 2*(h-Math.floor(h))-1}default:return Math.sin(2*Math.PI*x)}}
 function dynAt(t,k,p){let v=t.dyn[k];const m=t.motion[k]&&t.motion[k].length?motionVal(t.motion[k],p,t.L):null;if(m!=null)v=m;
   if(t.lfo&&t.lfo.on&&t.lfo.tg===k)v=clamp(v+t.lfo.depth*lfoWave(t.lfo,p)*.5,0,1);return v}
@@ -1049,7 +1050,7 @@ function applyRev(){if(!ctx)return;const R=S.rev||(S.rev=defRev()),now=ctx.curre
 function fxOn(t){return t.fx.on!==false}
 function bandVals(v){const q=r=>.707+r*r*16;return {lp:20*Math.pow(1000,v.ll==null?1:v.ll),hp:20*Math.pow(1000,v.hh==null?0:v.hh),qlp:q(v.lq||0),qhp:q(v.hq||0)}}
 function filterValsT(t,x,y,v){return !fxOn(t)?{lp:20000,hp:20,qlp:.707,qhp:.707}:t.fx.band?bandVals(v||t.fx):filterVals(x,y)}
-function applyFx(ti,v){const c=E.fxCache[ti],on=fxOn(S.tracks[ti]);if(c.x===v.x&&c.y===v.y&&c.ll===v.ll&&c.lq===v.lq&&c.hh===v.hh&&c.hq===v.hq&&c.band===!!S.tracks[ti].fx.band&&c.f===v.f&&c.p===v.p&&c.w===v.w&&c.s===v.s&&c.d===v.d&&c.k===v.k&&c.m===(S.tracks[ti].mute||(ti!=='m'&&E.solo.size>0&&!E.solo.has(ti)))&&c.on===on&&c.dO===!!S.tracks[ti].fx.dOff&&c.sO===!!S.tracks[ti].fx.sOff)return;
+function applyFx(ti,v0){const v=S.tracks[ti].pOff?Object.assign({},v0,{p:.5,w:.5}):v0;const c=E.fxCache[ti],on=fxOn(S.tracks[ti]);if(c.x===v.x&&c.y===v.y&&c.ll===v.ll&&c.lq===v.lq&&c.hh===v.hh&&c.hq===v.hq&&c.band===!!S.tracks[ti].fx.band&&c.f===v.f&&c.p===v.p&&c.w===v.w&&c.s===v.s&&c.d===v.d&&c.k===v.k&&c.m===(S.tracks[ti].mute||(ti!=='m'&&E.solo.size>0&&!E.solo.has(ti)))&&c.on===on&&c.dO===!!S.tracks[ti].fx.dOff&&c.po===!!S.tracks[ti].pOff&&c.sO===!!S.tracks[ti].fx.sOff)return;
   const n=E.tr[ti],now=ctx.currentTime,fv=filterValsT(S.tracks[ti],v.x,v.y,v);
   n.lp.frequency.setTargetAtTime(fv.lp,now,.015);n.hp.frequency.setTargetAtTime(fv.hp,now,.015);
   n.lp.Q.setTargetAtTime(fv.qlp,now,.015);n.hp.Q.setTargetAtTime(fv.qhp,now,.015);
@@ -1059,7 +1060,7 @@ function applyFx(ti,v){const c=E.fxCache[ti],on=fxOn(S.tracks[ti]);if(c.x===v.x&
   {const g=msGains(v.w);n.ms.mid.setTargetAtTime(g.m,now,.015);n.ms.side.setTargetAtTime(g.s,now,.015)}
   n.send.gain.setTargetAtTime(S.tracks[ti].fx.sOff?0:(v.s||0)*(v.s||0),now,.015);
   n.dl.input.gain.setTargetAtTime(S.tracks[ti].fx.dOff?0:(v.d||0)*(v.d||0),now,.015);n.dl.fbs.forEach(g=>g.gain.setTargetAtTime(clamp(v.k==null?.4:v.k,0,1)*.97,now,.02));
-  E.fxCache[ti]={...v,m:(S.tracks[ti].mute||(ti!=='m'&&E.solo.size>0&&!E.solo.has(ti))),on,band:!!S.tracks[ti].fx.band,dO:!!S.tracks[ti].fx.dOff,sO:!!S.tracks[ti].fx.sOff}}
+  E.fxCache[ti]={...v,m:(S.tracks[ti].mute||(ti!=='m'&&E.solo.size>0&&!E.solo.has(ti))),on,band:!!S.tracks[ti].fx.band,dO:!!S.tracks[ti].fx.dOff,po:!!S.tracks[ti].pOff,sO:!!S.tracks[ti].fx.sOff}}
 function motionVal(arr,p,L){if(!arr||!arr.length)return null;if(arr.length===1)return arr[0].v;
   let i=arr.findIndex(q=>q.b>p);if(i<0)i=0;const nx=arr[i],pv=arr[(i-1+arr.length)%arr.length];
   const span=mod(nx.b-pv.b,L)||L,d=mod(p-pv.b,L);return pv.v+(nx.v-pv.v)*d/span}
@@ -1636,7 +1637,7 @@ function makeSpread(ac){const inp=ac.createGain(),sp=ac.createChannelSplitter(2)
   inp.connect(sp);sp.connect(a,0);sp.connect(b,1);a.connect(dl);b.connect(dl);dl.connect(hp);hp.connect(lp);lp.connect(sg);
   sp.connect(mg,0,0);sp.connect(mg,1,1);sg.connect(mg,0,0);sg.connect(neg);neg.connect(mg,0,1);
   return {input:inp,output:mg,gain:sg.gain}}
-function applySpr(ti){if(!ctx)return;const tt=S.tracks[ti];E.tr[ti].spr.gain.setTargetAtTime(spreadGain(tt._sp!=null?tt._sp:tt.fx.sp),ctx.currentTime,.02)}
+function applySpr(ti){if(!ctx)return;const tt=S.tracks[ti];E.tr[ti].spr.gain.setTargetAtTime(spreadGain(tt.pOff?0:tt._sp!=null?tt._sp:tt.fx.sp),ctx.currentTime,.02)}
 function conLabels(){{const tq=S.tracks[V.sel],sv=tq._sp!=null?tq._sp:(tq.fx.sp||0),bar=$('tSpr');if(bar){bar.style.borderColor=tq.motion&&tq.motion.sp&&tq.motion.sp.length?'#e2453c':'';const i=bar.firstChild;i.style.left='0';i.style.width=(sv*100)+'%';i.style.background=hexA(COLORS[V.sel],.45);const lab=sv?'Spread '+Math.round(sv*100)+'%':'Spread';if(bar.lastChild.textContent!==lab)bar.lastChild.textContent=lab}}
   const c=conOf(S.tracks[V.sel]),set=(id,s)=>{const el=$(id);if(el&&el.textContent!==s)el.textContent=s},m=UI.eqView==='console';
   set('cHp','HPF '+CON_H[c.hp||0]);set('cLf','Low '+CON_L[c.lf==null?1:c.lf]);set('cMf','Mid '+CON_M[c.mf==null?2:c.mf]);set('eqMode',m?'Console':'Graphic');{const by=!!S.tracks[V.sel].eqOff;set('eqBy',by?'Bypassed':'EQ on');$('eqBy').classList.toggle('on',!by)}const r=$('conRow');if(r)r.style.display=m?'flex':'none'}
@@ -1763,12 +1764,12 @@ async function renderTracks(tis,lenBeats,withPhase,mode='mix'){
     const bd2=revBand(R.x,R.y),h=oc.createBiquadFilter(),l=oc.createBiquadFilter(),lv=oc.createGain();h.type='highpass';h.frequency.value=bd2.hp;l.type='lowpass';l.frequency.value=bd2.lp;lv.gain.value=R.level*R.level*1.6;
     revIn=oc.createGain();revIn.connect(vn);if(mTap&&mRev>0){const ms2=oc.createGain();ms2.gain.value=mRev;mTap.connect(ms2);ms2.connect(revIn)}vn.connect(h);h.connect(l);l.connect(lv);lv.connect(bus)}
   for(const ti of tis){const t=S.tracks[ti];
-    const lp=oc.createBiquadFilter(),hp=oc.createBiquadFilter(),fd=oc.createGain(),tp=oc.createStereoPanner(),ms=makeMS(oc),sd=oc.createGain();lp.type='lowpass';hp.type='highpass';lp.connect(hp);{let pv=hp;for(const n of makeEq(oc,t.eqOff?null:t.eq).concat(makeCon(oc,t.eqOff?null:t.con))){pv.connect(n);pv=n}pv.connect(fd)}fd.connect(ms.input);const sx=makeSpread(oc);sx.gain.value=spreadGain(t.fx.sp);ms.output.connect(sx.input);sx.output.connect(tp);
+    const lp=oc.createBiquadFilter(),hp=oc.createBiquadFilter(),fd=oc.createGain(),tp=oc.createStereoPanner(),ms=makeMS(oc),sd=oc.createGain();lp.type='lowpass';hp.type='highpass';lp.connect(hp);{let pv=hp;for(const n of makeEq(oc,t.eqOff?null:t.eq).concat(makeCon(oc,t.eqOff?null:t.con))){pv.connect(n);pv=n}pv.connect(fd)}fd.connect(ms.input);const sx=makeSpread(oc);sx.gain.value=spreadGain(t.pOff?0:t.fx.sp);ms.output.connect(sx.input);sx.output.connect(tp);
     if(mode!=='wet')tp.connect(tb);if(revIn){tp.connect(sd);sd.connect(revIn)}
     const DL=makeDelay(oc);setDelay(DL,t,S.bpm,0,false);tp.connect(DL.input);if(mode!=='wet')DL.output.connect(tb);if(revIn)DL.output.connect(sd);
     const ph=withPhase?t.phase:0,step=1/32,mv=(k,p,d)=>{const m=motionVal((t.motion[k]||[]),p,t.L);return m!=null?m:(t.fx[k]==null?d:t.fx[k])};
     for(let b=0;b<=total;b+=step){const p=mod(b-ph,t.L),tm=b*beat;
-      const v={x:mv('x',p,.5),y:mv('y',p,0),f:mv('f',p,.75),p:mv('p',p,.5),w:mv('w',p,.5),s:t.fx.sOff?0:mv('s',p,0),d:t.fx.dOff?0:mv('d',p,0),k:mv('k',p,.4),ll:mv('ll',p,1),lq:mv('lq',p,0),hh:mv('hh',p,0),hq:mv('hq',p,0)};
+      const v={x:mv('x',p,.5),y:mv('y',p,0),f:mv('f',p,.75),p:t.pOff?.5:mv('p',p,.5),w:t.pOff?.5:mv('w',p,.5),s:t.fx.sOff?0:mv('s',p,0),d:t.fx.dOff?0:mv('d',p,0),k:mv('k',p,.4),ll:mv('ll',p,1),lq:mv('lq',p,0),hh:mv('hh',p,0),hq:mv('hq',p,0)};
       const fv=filterValsT(t,v.x,v.y,v),fn=b===0?'setValueAtTime':'linearRampToValueAtTime';
       lp.frequency[fn](fv.lp,tm);hp.frequency[fn](fv.hp,tm);lp.Q[fn](fv.qlp,tm);hp.Q[fn](fv.qhp,tm);fd.gain[fn](dbToLin(faderDb(v.f)),tm);tp.pan[fn](clamp((v.p-.5)*2,-1,1),tm);
       {const g=msGains(v.w);ms.mid[fn](g.m,tm);ms.side[fn](g.s,tm)}sd.gain[fn](v.s*v.s,tm);DL.input.gain[fn](v.d*v.d,tm);DL.fbs.forEach(g=>g.gain[fn](clamp(v.k,0,1)*.97,tm))}
@@ -2310,7 +2311,7 @@ function frame(){
       if(touching&&pl&&V.motArm)recordMotion(t,k,p,t.fx[k]);
       let val=t.fx[k];if(!touching&&pl){const m=motionVal(t.motion[k],p,t.L);if(m!=null)val=m}v[k]=val}
     ensureDyn(t);if(pl&&V.motArm&&ti===V.sel)for(const q of DYK)if(V.touch[q[0]])recordMotion(t,q[0],p,t.dyn[q[0]]);
-    if(HOLD[ti])Object.assign(v,HOLD[ti]);t._cur=v;applyFx(ti,v);{const ek=t.eq.join(',')+'|'+JSON.stringify(t.con)+'|'+(t.eqOff?1:0)+'|'+(t._sp==null?(t.fx.sp||0):Math.round(t._sp*200));if(E.eqK[ti]!==ek){E.eqK[ti]=ek;applyEq(ti);applyCon(ti);applySpr(ti)}}{const hi=L.hv&&L.hv.firstChild;if(hi&&hi._v!==v.f){hi._v=v.f;hi.style.width=(v.f*100)+'%';hi.style.background=COLORS[ti]}}});
+    if(HOLD[ti])Object.assign(v,HOLD[ti]);t._cur=v;applyFx(ti,v);{const ek=t.eq.join(',')+'|'+JSON.stringify(t.con)+'|'+(t.eqOff?1:0)+(t.pOff?'P':'')+'|'+(t._sp==null?(t.fx.sp||0):Math.round(t._sp*200));if(E.eqK[ti]!==ek){E.eqK[ti]=ek;applyEq(ti);applyCon(ti);applySpr(ti)}}{const hi=L.hv&&L.hv.firstChild;if(hi&&hi._v!==v.f){hi._v=v.f;hi.style.width=(v.f*100)+'%';hi.style.background=COLORS[ti]}}});
   {if(!S.master||!S.master.fx)S.master=defMaster();const t=S.master,p=pl?mod(beatAt(now),t.L):0,v={};
     for(const k of ['x','y','f','p','w','s','d','k','ll','lq','hh','hq']){const touching=V.sel==='m'&&V.touch[k];if(touching&&pl&&V.motArm)recordMotion(t,k,p,t.fx[k]);let val=t.fx[k];if(!touching&&pl){const m=motionVal(t.motion[k],p,t.L);if(m!=null)val=m}v[k]=val}
     if(HOLD.m)Object.assign(v,HOLD.m);t._cur=v;applyFx('m',v);if(E.mBpm!==S.bpm){E.mBpm=S.bpm;applyDelay('m')}
@@ -2691,7 +2692,6 @@ const LIVE={hold:false,toggled:false,downT:0,pid:-1,els:[],f:0,
   const up=e=>{if(e.pointerId!==LIVE.pid||!LIVE.hold)return;LIVE.hold=false;bar.classList.remove('holding');document.body.classList.remove('holding');if(!LIVE.toggled&&e.type==='pointerup'&&false)0};
   $('lbHold').addEventListener('pointerup',up);$('lbHold').addEventListener('pointercancel',up);
   $('fxsel').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();const k=b.dataset.fx;
-   if(k==='p'||k==='y'){LIVE.stage(k);LIVE.sync();return}
    const m={k,id:e.pointerId,ti:V.sel,long:false,was:false,wasCur:LIVE.cur===k};LIVE.mom=m;
    m.tm=setTimeout(()=>{if(LIVE.mom!==m)return;m.long=true;m.was=LIVE.isOn(k,S.tracks[m.ti]);LIVE.stage(k);LIVE.fx(k,m.ti);LIVE.sync()},350)});
   const fxUp=e=>{const m=LIVE.mom;if(!m||e.pointerId!==m.id)return;clearTimeout(m.tm);LIVE.mom=null;
@@ -2709,11 +2709,13 @@ const LIVE={hold:false,toggled:false,downT:0,pid:-1,els:[],f:0,
    if(el._v!==v){el._v=v;el.querySelector('i').style.height=(v*100)+'%';el.querySelector('b').textContent=Math.round(v*100)}el.firstChild.nextSibling.classList.toggle('rec',t.motion[k].length>0)})},
  dynSync(){const t=S.tracks[V.sel];if(!t||V.sel==='m'||!$('lfoOn'))return;ensureDyn(t);const l=t.lfo;$('lfoOn').textContent=l.on?'LFO on':'LFO off';$('lfoOn').classList.toggle('on',l.on);$('lfoTg').textContent='→ '+(DYK.find(q=>q[0]===l.tg)||DYK[1])[1];$('lfoSh').textContent=LFO_SHN[l.sh];$('lfoRt').textContent=lfoRateLabel(l.rate);$('lfoPh').textContent='Phase '+Math.round((l.ph||0)*100)+'%';$('lfoDp').value=l.depth;
   $('motArm5').classList.toggle('on',!!V.motArm);{const a=$('motArmV');if(a)a.classList.toggle('on',!!V.motArm)}},
- isOn(k,t){return k==='f'?fxOn(t):k==='e'?!t.eqOff:k==='d'?(!t.fx.dOff&&(t.fx.d||0)>.02):k==='r'?(!t.fx.sOff&&(t.fx.s||0)>.02):k==='y'?dynActive(t):false},
+ isOn(k,t){return k==='f'?fxOn(t):k==='e'?!t.eqOff:k==='d'?(!t.fx.dOff&&(t.fx.d||0)>.02):k==='r'?(!t.fx.sOff&&(t.fx.s||0)>.02):k==='y'?dynActive(t):k==='p'?stereoOn(t):false},
  fx(k,ti){const t=S.tracks[ti==null?V.sel:ti];if(!t)return;const on=LIVE.isOn(k,t);
   if(k==='f')t.fx.on=!fxOn(t);else if(k==='e')t.eqOff=!t.eqOff;
   else if(k==='d'){if(on)t.fx.dOff=true;else{t.fx.dOff=false;t.fx.d=1}}
   else if(k==='r'){if(on)t.fx.sOff=true;else{t.fx.sOff=false;t.fx.s=.7}}
+  else if(k==='p')t.pOff=on?true:false;
+  else if(k==='y')t.dynOff=on?true:false;
   else return;saveSoon();if(V.tab==='fx')renderPanel()},
  tagsOn(t){const c=t._cur||t.fx;return[fxOn(t)&&Math.abs((c.x==null?.5:c.x)-.5)>.03?1:0,!t.eqOff&&(t.eq||[]).some(v=>Math.abs(v)>.01)?1:0,LIVE.isOn('d',t)?1:0,LIVE.isOn('r',t)?1:0]},
  toggle(ti){const t=S.tracks[ti];t.mute=!t.mute;if(!t.mute&&!E.playing)play();renderHeaders();drawLane(ti);saveSoon()},
@@ -3147,7 +3149,7 @@ async function boot(){
   window.addEventListener('error',e=>showErr(String(e.message||'unknown')));window.addEventListener('unhandledrejection',e=>showErr(String((e.reason&&e.reason.message)||e.reason||'rejected')))}
 buildLanes();renderToggles();updUndo();LIVE.init();JAM.wire();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}
-const BUILD=42;
+const BUILD=43;
 const inViewer=()=>{try{return location.protocol!=='https:'&&location.protocol!=='http:'||/claude|anthropic|usercontent/i.test(location.hostname)}catch(e){return true}};
 async function checkUpdate(){try{if(location.protocol!=='https:'||inViewer())return;const r=await fetch('version.json?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
   if(j&&j.build>BUILD){let b=$('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.innerHTML='<span>New version ready</span><button id="updGo">Reload</button>';b.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;background:#e8e4dc;color:#111;border-radius:12px;padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.5)';document.body.appendChild(b);
