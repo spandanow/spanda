@@ -791,7 +791,7 @@ function updUndo(){$('undo').disabled=!hist.length;$('redo').disabled=!redoS.len
 function initAudio(){
   const AC=window.AudioContext||window.webkitAudioContext;
   ctx=new AC({latencyHint:'interactive'});
-  setSession();
+  setSession();setTimeout(()=>{try{PADS.prime()}catch(_){}},1200);
   for(let i=0;i<NT;i++){
     const input=ctx.createGain(),lp=ctx.createBiquadFilter(),hp=ctx.createBiquadFilter(),fader=ctx.createGain(),mute=ctx.createGain();
     lp.type='lowpass';lp.frequency.value=20000;lp.Q.value=.707;hp.type='highpass';hp.frequency.value=20;hp.Q.value=.707;
@@ -2130,7 +2130,13 @@ const PADS={ids:Array(PN).fill(null),cfg:Array(PN).fill(null),baked:new Map(),ma
   const key=JSON.stringify([c.t0,c.t1,c.hp,c.hpOn,c.lp,c.lpOn,c.q,c.sw,c.pitch||0,c.keep!==false,!!c.hpS,!!c.lpS,!!c.rev]);let b=this.baked.get(i);
   if(!b||b.key!==key||!BUF.has(b.bid)){const ab=await bakePad(e.ab,c);const bid=uid();registerBuffer(bid,ab);b={key,ab,bid,saved:false};this.baked.set(i,b)}
   return{e:b,ab:b.ab,bid:b.bid,off:0,dur:b.ab.duration,fi:c.fi,fo:c.fo,g:c.g}},
- warm(){if(!ctx)return;for(let i=0;i<PN;i++)if(this.isFx(this.cfgFor(i)))this.resolve(i).catch(()=>{})},
+ keyOf(c){return JSON.stringify([c.t0,c.t1,c.hp,c.hpOn,c.lp,c.lpOn,c.q,c.sw,c.pitch||0,c.keep!==false,!!c.hpS,!!c.lpS,!!c.rev])},
+ quick(i){const x=this.item(i);if(!x)return null;const e=this.cached(x.id);if(!e)return null;const c=this.cfgFor(i);
+  if(!c)return{e,ab:e.ab,bid:e.bid,off:x.pre||0,dur:x.body||e.ab.duration,fi:.003,fo:.003,g:0};
+  if(!this.isFx(c))return{e,ab:e.ab,bid:e.bid,off:c.t0,dur:c.t1-c.t0,fi:c.fi,fo:c.fo,g:c.g};
+  const b=this.baked.get(i);if(b&&b.key===this.keyOf(c)&&BUF.has(b.bid))return{e:b,ab:b.ab,bid:b.bid,off:0,dur:b.ab.duration,fi:c.fi,fo:c.fo,g:c.g};return null},
+ async prime(){if(!ctx)return;await poolLoad();await Promise.all(this.ids.map(id=>id?this.ensure(id).catch(()=>{}):0));await this.warm()},
+ warm(){if(!ctx)return Promise.resolve();const ps=[];for(let i=0;i<PN;i++)if(this.isFx(this.cfgFor(i)))ps.push(this.resolve(i).catch(()=>{}));return Promise.all(ps)},
  item(i){const id=this.ids[i];return id&&POOL.list?POOL.list.find(x=>x.id===id)||null:null},
  pickOk(){return this.pick!=null&&Date.now()-this.pickT<20000},
  askPick(i){this.pick=i;this.pickT=Date.now();if(!$('pool').classList.contains('show'))$('poolBtn').click();toast('Tap a sample in the pool for pad '+(i+1),2200)},
@@ -2149,9 +2155,9 @@ const PADS={ids:Array(PN).fill(null),cfg:Array(PN).fill(null),baked:new Map(),ma
   $('padNote').textContent=this.rec?(sel==='m'?'Select a track 1-4 to place clips.':E.playing?'Taps drop a clip at the playhead on this track.':'Stopped: taps drop a clip at the start point.'):'Taps play the sound only. Switch to Record to place clips.'},
  place(){const p=$('pads');if(false&&UI.padPos){p.style.left=clamp(UI.padPos[0],0,innerWidth-120)+'px';p.style.top=clamp(UI.padPos[1],0,innerHeight-100)+'px';p.style.right='auto'}},
  async toggle(force){const p=$('pads'),show=force==null?!p.classList.contains('show'):force;p.classList.toggle('show',show);clearInterval(this.iv);
-  if(show){this.place();await poolLoad();this.render();if(ctx)this.ids.forEach(id=>{if(id)this.ensure(id).catch(()=>{})});this.iv=setInterval(()=>this.head(),300)}this.head()},
+  if(show){this.place();await poolLoad();this.render();this.prime();this.iv=setInterval(()=>this.head(),300)}this.head()},
  async fire(i,tp){if(!ctx)return;const tapAge=tp?Math.max(0,Math.min(.5,(performance.now()-tp)/1000)):0;const x=this.item(i);if(!x){this.askPick(i);return}
-  ctx.resume();this.flash(i);const r=await this.resolve(i);if(!r)return;
+  if(ctx.state!=='running')await ctx.resume().catch(()=>{});this.flash(i);const r=this.quick(i)||await this.resolve(i);if(!r)return;
   const sel=V.sel,tr=E.tr[sel];if(!tr)return;
   const s=ctx.createBufferSource(),pg=ctx.createGain(),n0=ctx.currentTime,body=r.dur,pr=Math.pow(2,(sel==='m'?0:(S.tracks[sel].pitch||0))/12),gl=dbToLin(r.g),fi=Math.max(.001,Math.min(r.fi,body/2)),fo=Math.max(.001,Math.min(r.fo,body-fi));
   s.buffer=r.ab;s.playbackRate.value=pr;pg.gain.setValueAtTime(0,n0);pg.gain.linearRampToValueAtTime(gl,n0+fi/pr);pg.gain.setValueAtTime(gl,n0+Math.max(fi,body-fo)/pr);pg.gain.linearRampToValueAtTime(0,n0+body/pr);s.connect(pg);pg.connect(tr.input);s.start(n0,r.off,body);s.onended=()=>{try{s.disconnect();pg.disconnect()}catch(_){}};
@@ -3149,7 +3155,7 @@ async function boot(){
   window.addEventListener('error',e=>showErr(String(e.message||'unknown')));window.addEventListener('unhandledrejection',e=>showErr(String((e.reason&&e.reason.message)||e.reason||'rejected')))}
 buildLanes();renderToggles();updUndo();LIVE.init();JAM.wire();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}
-const BUILD=43;
+const BUILD=44;
 const inViewer=()=>{try{return location.protocol!=='https:'&&location.protocol!=='http:'||/claude|anthropic|usercontent/i.test(location.hostname)}catch(e){return true}};
 async function checkUpdate(){try{if(location.protocol!=='https:'||inViewer())return;const r=await fetch('version.json?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
   if(j&&j.build>BUILD){let b=$('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.innerHTML='<span>New version ready</span><button id="updGo">Reload</button>';b.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;background:#e8e4dc;color:#111;border-radius:12px;padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.5)';document.body.appendChild(b);
